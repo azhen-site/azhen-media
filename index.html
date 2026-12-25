@@ -267,6 +267,36 @@ footer{margin-top:22px; text-align:center; font-size:12px; color:var(--muted)}
     }
   }
 
+  // 小红书：Worker 出口在海外会被跳转 rednote 登录页，所以先试手机上的本机解析助手（127.0.0.1:8791）
+  var LOCAL_XHS = 'http://127.0.0.1:8791/parse';
+  function isXhsLink(t){
+    var s = String(t || '');
+    return s.indexOf('xhslink.') >= 0 || s.indexOf('xiaohongshu.com') >= 0 || s.indexOf('rednote.com') >= 0;
+  }
+  function localXhsParse(text){
+    return new Promise(function(resolve){
+      var done = false;
+      var timer = setTimeout(function(){ if (!done) { done = true; resolve(null); } }, 5000);
+      try {
+        fetch(LOCAL_XHS, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: text })
+        }).then(function(r){ return r.json(); }).then(function(d){
+          if (done) return;
+          done = true; clearTimeout(timer);
+          resolve(d && d.ok ? d : null);
+        }).catch(function(){
+          if (done) return;
+          done = true; clearTimeout(timer);
+          resolve(null);
+        });
+      } catch (e) {
+        if (!done) { done = true; clearTimeout(timer); resolve(null); }
+      }
+    });
+  }
+
   async function doParse(){
     var text = q.value.trim();
     if (!text) { setMsg('请先粘贴分享链接或分享文字', true); return; }
@@ -276,13 +306,23 @@ footer{margin-top:22px; text-align:center; font-size:12px; color:var(--muted)}
     setMsg('解析中…');
     result.innerHTML = '';
     try {
-      var r = await fetch('https://azhen-media.worker.beacon.host/api/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: text })
-      });
-      var data = await r.json();
-      if (!data || !data.ok) throw new Error((data && data.error) || '解析失败');
+      var data = null;
+      if (isXhsLink(text)) {
+        setMsg('解析中…（小红书走本机通道）');
+        data = await localXhsParse(text);
+      }
+      if (!data) {
+        var r = await fetch('https://azhen-media.worker.beacon.host/api/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: text })
+        });
+        data = await r.json();
+      }
+      if (!data || !data.ok) {
+        if (isXhsLink(text)) throw new Error('小红书解析失败：本机解析助手没启动，或链接已过期。请让阿真启动本机助手后再试');
+        throw new Error((data && data.error) || '解析失败');
+      }
       if (data.platform === 'bilibili' && data.mode === 'jsonp') {
         setMsg('正在通过 B站接口获取视频地址…');
         data = await resolveBilibili(data);
