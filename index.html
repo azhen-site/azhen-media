@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>阿真解析 · 视频图片解析</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --text:#17181c; --muted:#6b7280; --line:#e5e7eb;
+  --primary:#2563eb; --primary-2:#1d4ed8; --chip:#eef2ff; --chip-text:#3730a3; --danger:#dc2626;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1115; --card:#181b22; --text:#e8eaef; --muted:#8b93a1; --line:#2a2f3a;
+    --primary:#3b82f6; --primary-2:#2563eb; --chip:#1e2740; --chip-text:#a5b4fc; --danger:#f87171;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.55; -webkit-text-size-adjust:100%;
+}
+main{max-width:720px; margin:0 auto; padding:18px 14px 40px}
+header{padding:8px 2px 14px}
+h1{margin:0; font-size:22px; letter-spacing:.5px}
+header .sub{margin:4px 0 0; color:var(--muted); font-size:13px}
+.box{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px}
+textarea{
+  width:100%; min-height:84px; resize:vertical; border:1px solid var(--line); border-radius:10px;
+  background:transparent; color:var(--text); font-size:15px; padding:10px; outline:none;
+  font-family:inherit;
+}
+textarea:focus{border-color:var(--primary)}
+.row{display:flex; gap:10px; margin-top:10px}
+button{
+  flex:1; padding:11px 14px; border-radius:10px; border:1px solid var(--line);
+  background:transparent; color:var(--text); font-size:15px; cursor:pointer; font-family:inherit;
+}
+button.primary{background:var(--primary); border-color:var(--primary); color:#fff; font-weight:600}
+button.primary:active{background:var(--primary-2)}
+button:disabled{opacity:.55}
+button.ghost{flex:0 0 84px}
+.chips{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:12px 2px 0; font-size:12px; color:var(--muted)}
+.chips em{font-style:normal; background:var(--chip); color:var(--chip-text); padding:3px 9px; border-radius:999px}
+.msg{margin:12px 2px 0; font-size:13px; color:var(--muted); min-height:20px; white-space:pre-wrap}
+.msg.err{color:var(--danger)}
+.result{margin-top:12px}
+.card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:12px}
+.badge{display:inline-block; font-size:12px; background:var(--chip); color:var(--chip-text); padding:2px 9px; border-radius:999px; margin-bottom:8px}
+.title{font-size:15px; font-weight:600; word-break:break-word; margin:0 0 4px}
+.meta{font-size:12px; color:var(--muted); margin:0 0 10px; word-break:break-word}
+.media{margin-top:10px; border-top:1px dashed var(--line); padding-top:10px}
+.media:first-of-type{border-top:none; padding-top:0}
+video{width:100%; border-radius:10px; background:#000; max-height:70vh; display:block}
+audio{width:100%}
+img.pic{width:100%; border-radius:10px; display:block; background:#000}
+.acts{display:flex; gap:8px; margin-top:8px; flex-wrap:wrap}
+.acts a,.acts button{
+  flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center;
+  padding:9px 12px; border-radius:9px; border:1px solid var(--line); font-size:13px;
+  color:var(--text); text-decoration:none; background:transparent; cursor:pointer; font-family:inherit;
+  min-width:110px;
+}
+.acts a.dl{background:var(--primary); border-color:var(--primary); color:#fff}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px}
+.grid figure{margin:0}
+.lbl{font-weight:600; font-size:13px; margin:0 0 6px}
+footer{margin-top:22px; text-align:center; font-size:12px; color:var(--muted)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>阿真解析</h1>
+    <p class="sub">粘贴分享链接，视频 / 图片 / 音频一次解析</p>
+  </header>
+
+  <section class="box">
+    <textarea id="q" placeholder="粘贴抖音、小红书、微博、B站的分享链接或整段分享文字"></textarea>
+    <div class="row">
+      <button class="ghost" id="pasteBtn" type="button">粘贴</button>
+      <button class="primary" id="goBtn" type="button">解析</button>
+    </div>
+  </section>
+
+  <div class="chips">
+    <span>支持：</span><em>抖音</em><em>小红书</em><em>微博</em><em>B站</em><em>直链</em><em>通用网页</em>
+  </div>
+
+  <p class="msg" id="msg"></p>
+  <section class="result" id="result"></section>
+
+  <footer>公开分享链接解析 · 仅作个人备份用途</footer>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var q = $('q'), msg = $('msg'), result = $('result'), goBtn = $('goBtn'), pasteBtn = $('pasteBtn');
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function setMsg(t, isErr){
+    msg.textContent = t || '';
+    msg.className = 'msg' + (isErr ? ' err' : '');
+  }
+  function proxyUrl(u){
+    return 'https://azhen-media.worker.beacon.host/api/proxy?url=' + encodeURIComponent(u);
+  }
+  function dlUrl(u, name){
+    var n = name || '';
+    if (!n) {
+      try {
+        var p = new URL(u).pathname.split('/').pop() || 'download';
+        n = decodeURIComponent(p);
+      } catch(e){ n = 'download'; }
+      if (n.length > 60) n = n.slice(0, 60);
+      if (!/\.[a-z0-9]{2,5}$/i.test(n)) n = n + '.mp4';
+    }
+    return 'https://azhen-media.worker.beacon.host/api/proxy?dl=1&name=' + encodeURIComponent(n) + '&url=' + encodeURIComponent(u);
+  }
+
+  function jsonp(url, ms){
+    return new Promise(function(resolve, reject){
+      var cb = '__az_cb_' + Math.random().toString(36).slice(2);
+      var s = document.createElement('script');
+      var done = false;
+      function clean(){
+        try { delete window[cb]; } catch(e){ window[cb] = undefined; }
+        if (s.parentNode) s.parentNode.removeChild(s);
+      }
+      var timer = setTimeout(function(){
+        if (done) return; done = true; clean(); reject(new Error('B站接口请求超时'));
+      }, ms || 15000);
+      window[cb] = function(data){
+        if (done) return; done = true; clearTimeout(timer); clean(); resolve(data);
+      };
+      s.onerror = function(){
+        if (done) return; done = true; clearTimeout(timer); clean(); reject(new Error('B站接口请求失败'));
+      };
+      s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'jsonp=jsonp&callback=' + cb;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function resolveBilibili(info){
+    var qs = info.bvid ? ('bvid=' + encodeURIComponent(info.bvid)) : ('aid=' + encodeURIComponent(info.av));
+    var v = await jsonp('https://api.bilibili.com/x/web-interface/view?' + qs);
+    if (!v || v.code !== 0 || !v.data) throw new Error('B站接口返回错误：' + ((v && v.message) || '无数据'));
+    var d = v.data;
+    var out = {
+      ok: true, platform: 'bilibili', platformName: 'B站',
+      title: d.title, author: d.owner && d.owner.name, cover: d.pic,
+      items: [], link: 'https://www.bilibili.com/video/' + (d.bvid || ('av' + d.aid))
+    };
+    try {
+      var p = await jsonp('https://api.bilibili.com/x/player/playurl?' + qs +
+        '&cid=' + d.cid + '&qn=64&fnval=1&platform=html5&high_quality=1');
+      if (p && p.code === 0 && p.data && p.data.durl && p.data.durl.length) {
+        for (var i = 0; i < p.data.durl.length; i++) {
+          out.items.push({ type: 'video', url: p.data.durl[i].url, label: '视频' + (p.data.durl.length > 1 ? (' ' + (i + 1)) : '') });
+        }
+      }
+    } catch (e) {}
+    if (!out.items.length) out.notice = 'B站播放地址接口被浏览器安全策略拦截，直链没能取到；可点「打开视频页」观看或保存。';
+    return out;
+  }
+
+  function render(data){
+    result.innerHTML = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'card';
+    var html = '';
+    html += '<span class="badge">' + esc(data.platformName || '解析') + '</span>';
+    if (data.title) html += '<p class="title">' + esc(data.title) + '</p>';
+    if (data.author) html += '<p class="meta">作者：' + esc(data.author) + '</p>';
+    wrap.innerHTML = html;
+    if (data.notice) {
+      var n = document.createElement('p');
+      n.className = 'msg err';
+      n.textContent = data.notice;
+      wrap.appendChild(n);
+    }
+    if (data.link) {
+      var lb = document.createElement('div');
+      lb.className = 'acts';
+      lb.innerHTML = '<a class="dl" href="' + esc(data.link) + '" target="_blank" rel="noopener">打开视频页</a>';
+      wrap.appendChild(lb);
+    }
+
+    var items = data.items || [];
+    // 视频/音频
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var sec = document.createElement('div');
+      sec.className = 'media';
+      var isVideo = it.type === 'video', isAudio = it.type === 'audio', isImage = it.type === 'image';
+      var mediaHtml = '';
+      if (isVideo) {
+        var poster = it.cover || data.cover || '';
+        mediaHtml += '<p class="lbl">' + esc(it.label || '视频') + '</p>';
+        mediaHtml += '<video controls playsinline preload="metadata" src="' + proxyUrl(it.url) + '"' +
+          (poster ? ' poster="' + proxyUrl(poster) + '"' : '') + '></video>';
+      } else if (isAudio) {
+        mediaHtml += '<p class="lbl">' + esc(it.label || '音频') + '</p><audio controls src="' + proxyUrl(it.url) + '"></audio>';
+      } else if (isImage) {
+        mediaHtml += '<p class="lbl">' + esc(it.label || '图片') + '</p>';
+        mediaHtml += '<img class="pic" loading="lazy" src="' + proxyUrl(it.url) + '" alt="">';
+      }
+      var fname = (data.platform || 'media') + '_' + (i + 1) + (isVideo ? '.mp4' : isAudio ? '.mp3' : '.jpg');
+      mediaHtml += '<div class="acts">' +
+        '<a class="dl" href="' + dlUrl(it.url, fname) + '" download>下载</a>' +
+        '<button type="button" data-copy="' + esc(it.url) + '">复制直链</button>' +
+        '</div>';
+      sec.innerHTML = mediaHtml;
+      wrap.appendChild(sec);
+    }
+
+    result.appendChild(wrap);
+    var copyBtns = wrap.querySelectorAll('button[data-copy]');
+    for (var k = 0; k < copyBtns.length; k++) {
+      copyBtns[k].addEventListener('click', function(){
+        var u = this.getAttribute('data-copy');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(u).then(function(){ setMsg('已复制直链'); }, function(){ setMsg('复制失败，请长按链接手动复制', true); });
+        } else {
+          setMsg('当前浏览器不支持一键复制', true);
+        }
+      });
+    }
+  }
+
+  async function doParse(){
+    var text = q.value.trim();
+    if (!text) { setMsg('请先粘贴分享链接或分享文字', true); return; }
+    goBtn.disabled = true;
+    setMsg('解析中…');
+    result.innerHTML = '';
+    try {
+      var r = await fetch('https://azhen-media.worker.beacon.host/api/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: text })
+      });
+      var data = await r.json();
+      if (!data || !data.ok) throw new Error((data && data.error) || '解析失败');
+      if (data.platform === 'bilibili' && data.mode === 'jsonp') {
+        setMsg('正在通过 B站接口获取视频地址…');
+        data = await resolveBilibili(data);
+      }
+      render(data);
+      setMsg('解析完成');
+    } catch (e) {
+      setMsg((e && e.message) || '解析失败', true);
+    } finally {
+      goBtn.disabled = false;
+    }
+  }
+
+  goBtn.addEventListener('click', doParse);
+  q.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') doParse();
+  });
+  pasteBtn.addEventListener('click', function(){
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function(t){
+        if (t) { q.value = t; setMsg('已粘贴'); }
+      }, function(){ setMsg('无法读取剪贴板，请手动粘贴', true); });
+    } else {
+      setMsg('当前浏览器不支持读取剪贴板，请长按输入框手动粘贴', true);
+    }
+  });
+})();
+</script>
+</body>
+</html>
