@@ -121,7 +121,10 @@ footer{margin-top:22px; text-align:center; font-size:12px; color:var(--muted)}
   }
   var autoTimer = null;
   function queueAutoParse(){
-    if (!/https?:///.test(q.value) && !/^d{15,25}$/.test(q.value.trim())) return;
+    var v = q.value.trim();
+    var looksLink = v.indexOf('http') !== -1;
+    var isId = v.length >= 15 && v.length <= 25 && !/[^0-9]/.test(v);
+    if (!looksLink && !isId) return;
     clearTimeout(autoTimer);
     autoTimer = setTimeout(function(){ if (!goBtn.disabled) doParse(); }, 150);
   }
@@ -313,7 +316,7 @@ footer{margin-top:22px; text-align:center; font-size:12px; color:var(--muted)}
     function done(t){
       if (got) return;
       got = true;
-      if (t) { q.value = t; setMsg('已粘贴'); updateClear(); }
+      if (t) { q.value = t; setMsg('已粘贴'); updateClear(); queueAutoParse(); }
       else { q.focus(); setMsg('剪贴板是空的，或浏览器不允许读取', true); }
     }
     function legacyPaste(){
